@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.terraform/
+*.tfstate*
+*.tfplan
+.terraform.lock.hcl
+.streamlit/secrets.toml
+.DS_Store
