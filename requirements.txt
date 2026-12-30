@@ -2,5 +2,5 @@ checkov==3.4.17
 openai-agents==0.30.0
 streamlit==1.69.0
 python-dotenv==1.2.5
-python-hcl2==8.3.0
+bc-python-hcl2==0.4.5
 socksio==1.0.0

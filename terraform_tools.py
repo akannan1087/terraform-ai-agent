@@ -88,6 +88,9 @@ def tag_policy(path):
                     for name, attrs in names.items():
                         checked += 1
                         tags = attrs.get('tags',{})
+                        # Checkov's HCL parser represents literal maps as singleton lists.
+                        if isinstance(tags, list) and len(tags) == 1 and isinstance(tags[0], dict):
+                            tags = tags[0]
                         for key in ('Environment','Owner'):
                             if not isinstance(tags,dict) or not isinstance(tags.get(key),str) or not tags[key].strip() or '${' in tags[key]:
                                 findings.append({'policy':'LAB-TAGS-01','resource':f'{kind}.{name}','file':file.name,'missing_or_unverified':key})
