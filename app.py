@@ -18,15 +18,24 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-.block-container {max-width: 1260px; padding-top: 1.5rem; padding-bottom: 2rem;}
+.block-container {max-width: 1160px; padding-top: 1.2rem; padding-bottom: 2rem;}
 [data-testid="stHeader"] {background: transparent;}
 h1 {font-size: clamp(1.85rem, 3vw, 2.55rem) !important; letter-spacing: -0.035em; line-height: 1.15;}
 h2, h3 {letter-spacing: -0.02em;}
 [data-testid="stVerticalBlockBorderWrapper"] {border-color: #D6E1EF; border-radius: 14px;}
 [data-testid="stButton"] button {min-height: 3rem; border-radius: 9px; font-weight: 600;}
 [data-testid="stExpander"] {border-color: #DCE5F0; border-radius: 10px;}
-.cd-header {border-top: 4px solid #1768D5; margin-top: .3rem; padding: .65rem 0 .1rem;}
-.cd-summary {display: grid; grid-template-columns: repeat(auto-fit, minmax(154px,1fr)); gap: 10px; margin: 8px 0 20px;}
+[data-testid="stBaseButton-primary"] {
+  background-color: #155BBC; border-color: #155BBC; color: #FFFFFF;
+}
+[data-testid="stBaseButton-primary"]:hover:not(:disabled) {
+  background-color: #0F478F; border-color: #0F478F; color: #FFFFFF;
+}
+[data-testid="stBaseButton-primary"]:disabled {
+  background-color: #E8EEF6; border-color: #CBD7E7; color: #52667F;
+}
+.cd-header {border-top: 3px solid #1768D5; margin: .2rem 0 .45rem;}
+.cd-summary {display: grid; grid-template-columns: repeat(auto-fit, minmax(178px,1fr)); gap: 10px; margin: 8px 0 20px;}
 .cd-tool {border: 1px solid #D9E2EF; border-radius: 10px; background: #FFFFFF;
  padding: 14px; min-width: 0; border-top: 3px solid var(--accent); color: #142A49;}
 .cd-tool-name {font-size: .74rem; font-weight: 700; color: #52667F; text-transform: uppercase; letter-spacing: .045em;}
@@ -47,6 +56,13 @@ PROJECT_LABELS = {
     "security": "Security — AWS misconfigurations",
     "validation": "Validation — broken Terraform reference",
 }
+SSH_FOCUS = "Find unrestricted SSH and suggest a fix"
+SSH_PROMPT = (
+    "Run Checkov on the selected training project and focus only on unrestricted SSH ingress "
+    "on TCP port 22 from 0.0.0.0/0. Cite the observed check ID, resource and file. "
+    "If the finding is present, show the smallest manual HCL edit to restrict SSH to an "
+    "approved CIDR and explain how to verify it with Checkov. Skip unrelated findings."
+)
 QUESTIONS = [
     "Perform a complete infrastructure code audit.",
     "Is this Terraform code secure?",
@@ -116,25 +132,32 @@ def show_evidence(evidence):
 
 
 if LOGO.is_file():
-    st.image(str(LOGO), width=300)
+    st.image(str(LOGO), width=225)
 else:
     st.markdown("**CoachDevOps**")
 st.markdown('<div class="cd-header"></div>', unsafe_allow_html=True)
 st.title("Terraform AI Agent")
 st.caption("AI Lab 04 · Security, troubleshooting & compliance")
 
-st.warning("Training samples only — do not deploy. AI mode sends your question and selected diagnostic evidence to OpenAI.")
-
+st.warning(
+    "Use these demo projects for practice only. Do not deploy them. "
+    "When you click **Ask AI Agent**, your question and selected "
+    "diagnostic results are sent to OpenAI."
+)
 with st.container(border=True):
     st.subheader("Start an investigation")
     left, right = st.columns([1, 1.3], gap="medium")
     with left:
         project = st.selectbox(
-            "Training project", PROJECTS,
+            "Demo project", PROJECTS,
             format_func=lambda value: PROJECT_LABELS.get(value, value),
         )
     with right:
-        question = st.selectbox("Investigation", QUESTIONS)
+        question = st.selectbox(
+            "Investigation",
+            [*QUESTIONS[:2], SSH_FOCUS, *QUESTIONS[2:]] if project == "security" else QUESTIONS,
+            key=f"investigation_{project}",
+        )
 
     custom = st.text_input(
         "Custom question (optional)",
@@ -171,9 +194,11 @@ with st.container(border=True):
                 asked = "All five diagnostic tools"
             else:
                 from agent import ask
-                asked = custom.strip() or question
+                custom_question = custom.strip()
+                asked = custom_question or question
+                prompt = SSH_PROMPT if not custom_question and question == SSH_FOCUS else asked
                 with st.spinner("Collecting evidence and analyzing findings…"):
-                    report, evidence = ask(project, asked)
+                    report, evidence = ask(project, prompt)
                 mode = "AI investigation"
             st.session_state["result"] = (project, report, evidence, mode, asked)
         except Exception as exc:
@@ -186,7 +211,8 @@ result = st.session_state.get("result")
 if result and len(result) == 5 and result[0] == project:
     _, report, evidence, mode, asked = result
     st.subheader("Diagnostic results")
-    st.caption(f"{mode} · {PROJECT_LABELS.get(project, project)} · {len(set(TOOLS) & set(evidence))}/5 tools returned evidence")
+    attempted = len(TOOLS.keys() & evidence.keys())
+    st.caption(f"{mode} · {PROJECT_LABELS.get(project, project)} · {attempted} of {len(TOOLS)} checks attempted")
     st.caption(asked)
     show_evidence(evidence)
 
@@ -197,18 +223,20 @@ if result and len(result) == 5 and result[0] == project:
         st.warning("Some diagnostics failed or are unavailable. Incomplete evidence does not indicate a pass.")
 
     if mode == "AI investigation":
-        st.subheader("AI investigation report")
-        with st.container(border=True):
-            st.markdown(str(report))
+        report_tab, evidence_tab = st.tabs(["AI report", "Diagnostic evidence"])
+        with report_tab:
+            with st.container(border=True):
+                st.markdown(str(report))
     else:
-        st.caption("Local evidence only — no AI analysis or API request was made.")
+        st.subheader("Diagnostic evidence")
+        evidence_tab = st.container()
 
-    st.subheader("Diagnostic evidence")
-    for key, title in TOOLS.items():
-        if key in evidence:
-            label, _, _ = tool_summary(key, evidence[key])
-            with st.expander(f"{title} · {label}"):
-                st.json(evidence[key])
+    with evidence_tab:
+        for key, title in TOOLS.items():
+            if key in evidence:
+                label, _, _ = tool_summary(key, evidence[key])
+                with st.expander(f"{title} · {label}"):
+                    st.json(evidence[key])
     st.info("Review findings and make changes manually. Re-run diagnostics to verify the result.")
 else:
     st.caption("Choose a training project and run local checks or an AI investigation to see results here.")
