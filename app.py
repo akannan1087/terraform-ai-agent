@@ -140,7 +140,7 @@ st.title("Terraform AI Agent")
 st.caption("AI Lab 04 · Security, troubleshooting & compliance")
 
 st.warning(
-    "Use these demo projects for practice only. Do not deploy them. "
+    "Use these sample projects for practice only. Do not deploy them. "
     "When you click **Ask AI Agent**, your question and selected "
     "diagnostic results are sent to OpenAI."
 )
@@ -149,7 +149,7 @@ with st.container(border=True):
     left, right = st.columns([1, 1.3], gap="medium")
     with left:
         project = st.selectbox(
-            "Demo project", PROJECTS,
+            "Sample project", PROJECTS,
             format_func=lambda value: PROJECT_LABELS.get(value, value),
         )
     with right:
